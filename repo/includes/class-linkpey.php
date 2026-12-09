@@ -19,6 +19,7 @@ final class LinkPey {
 		LinkPey_Settings::init();
 		LinkPey_Metabox::init();
 		LinkPey_Ajax::init();
+		LinkPey_Auto_Publish::init();
 		LinkPey_Privacy::init();
 	}
 

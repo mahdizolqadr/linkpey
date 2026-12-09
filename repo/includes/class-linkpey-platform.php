@@ -13,6 +13,7 @@ class LinkPey_Platform {
 		'rubika',
 		'bale',
 		'igap',
+		'shad',
 	);
 
 	private static $aliases = array(
@@ -24,6 +25,7 @@ class LinkPey_Platform {
 		'rubika'   => 'rubika',
 		'bale'     => 'bale',
 		'igap'     => 'igap',
+		'shad'     => 'shad',
 	);
 
 	public static function normalize( $value ) {

@@ -168,6 +168,10 @@
 		var $list = $('#linkpey-channels-list');
 		state.channels = channels || [];
 		loadStoredSelection();
+		// Channels chosen once in the settings for this post type win over the last manual choice.
+		if (linkpeyAdmin.ruleChannels && linkpeyAdmin.ruleChannels.length) {
+			state.lastSelectedKeys = linkpeyAdmin.ruleChannels.slice();
+		}
 
 		if (!state.channels.length) {
 			$list.html('<p class="linkpey-muted">' + linkpeyAdmin.i18n.noChannels + '</p>');
@@ -386,6 +390,15 @@
 		});
 
 		$('#linkpey-send-btn').on('click', sendPost);
+
+		$('input[name="linkpey_auto_skip"]').on('change', function () {
+			$.post(linkpeyAdmin.ajaxUrl, {
+				action: 'linkpey_set_auto_skip',
+				nonce: linkpeyAdmin.nonces.autoSkip,
+				post_id: linkpeyAdmin.postId,
+				skip: $(this).is(':checked') ? 1 : 0,
+			});
+		});
 
 		loadChannels(false);
 		schedulePreview();

@@ -159,10 +159,10 @@ class LinkPey_Ajax {
 		}
 
 		$options     = self::parse_options();
-		$message     = LinkPey_Message_Builder::build( $post, $options );
 		$image_count = ! empty( $options['include_images'] )
 			? LinkPey_Message_Builder::count_images( $post )
 			: 0;
+		$message     = LinkPey_Message_Builder::build( $post, $options, $image_count );
 
 		wp_send_json_success(
 			array(
@@ -195,113 +195,30 @@ class LinkPey_Ajax {
 		}
 
 		$options = self::parse_options();
-		$message = LinkPey_Message_Builder::build( $post, $options );
-		$length  = mb_strlen( $message, 'UTF-8' );
-
-		if ( '' === trim( $message ) && empty( $options['include_images'] ) ) {
-			wp_send_json_error( array( 'message' => __( 'متن پیام خالی است.', 'linkpey' ) ) );
-		}
-
-		if ( $length > LINKPEY_MAX_MESSAGE_LENGTH ) {
-			wp_send_json_error(
-				array(
-					'message' => sprintf(
-						/* translators: %d: number of characters over the limit */
-						__( 'متن %d کاراکتر بیش از حد مجاز (۴۰۰۰) است.', 'linkpey' ),
-						$length - LINKPEY_MAX_MESSAGE_LENGTH
-					),
-				)
-			);
-		}
 
 		$media_files = array();
 		if ( ! empty( $options['include_images'] ) ) {
 			$media_files = LinkPey_Message_Builder::collect_image_files( $post );
 		}
 
-		$client  = new LinkPey_Api_Client();
-		$results = array();
-		$success = 0;
+		$message = LinkPey_Message_Builder::build( $post, $options, count( $media_files ) );
 
-		$seen = array();
-		foreach ( $channels as $channel ) {
-			$platform         = LinkPey_Platform::normalize( $channel['platform'] );
-			$chat_id          = $channel['entity_id'];
-			$title            = $channel['title'];
-			$platform_display = $channel['platform_display_name'];
-
-			if ( '' === $platform || '' === $chat_id ) {
-				continue;
-			}
-
-			$dedupe_key = $platform . ':' . $chat_id;
-			if ( isset( $seen[ $dedupe_key ] ) ) {
-				continue;
-			}
-			$seen[ $dedupe_key ] = true;
-
-			$response = $client->send_to_channel( $platform, $chat_id, $message, $media_files );
-			if ( is_wp_error( $response ) ) {
-				$error_detail = LinkPey_Api_Client::format_error_for_admin( $response );
-				$fail_message = $error_detail['message'];
-				if ( ! empty( $error_detail['hint'] ) ) {
-					$fail_message .= ' ' . $error_detail['hint'];
-				}
-				$results[] = array(
-					'channel'               => $title,
-					'platform'              => $platform,
-					'platform_display_name' => $platform_display,
-					'success'               => false,
-					'message'               => $fail_message,
-				);
-				continue;
-			}
-
-			$success++;
-			$results[] = array(
-				'channel'               => $title,
-				'platform'              => $platform,
-				'platform_display_name' => $platform_display,
-				'success'               => true,
-				'message'               => isset( $response['message'] ) ? sanitize_text_field( $response['message'] ) : __( 'ارسال شد', 'linkpey' ),
-			);
+		if ( '' === trim( $message ) && empty( $media_files ) ) {
+			wp_send_json_error( array( 'message' => __( 'متن پیام خالی است.', 'linkpey' ) ) );
 		}
 
-		if ( empty( $results ) ) {
-			wp_send_json_error( array( 'message' => __( 'هیچ کانال معتبری برای ارسال انتخاب نشده است.', 'linkpey' ) ) );
+		$result = LinkPey_Sender::send( $post, $channels, $message, $media_files, 'manual' );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 
 		$selected_keys = array();
 		foreach ( $channels as $channel ) {
-			if ( '' === $channel['platform'] || '' === $channel['entity_id'] ) {
-				continue;
-			}
-			$selected_keys[] = $channel['platform'] . ':' . $channel['entity_id'];
+			$selected_keys[] = LinkPey_Platform::normalize( $channel['platform'] ) . ':' . $channel['entity_id'];
 		}
 		update_user_meta( get_current_user_id(), 'linkpey_last_selected_channels', array_values( array_unique( $selected_keys ) ) );
 
-		$history = get_post_meta( $post_id, '_linkpey_send_history', true );
-		if ( ! is_array( $history ) ) {
-			$history = array();
-		}
-
-		$history[] = array(
-			'time'    => current_time( 'mysql' ),
-			'message' => $message,
-			'success' => $success,
-			'total'   => count( $results ),
-			'results' => $results,
-		);
-
-		update_post_meta( $post_id, '_linkpey_send_history', array_slice( $history, -20 ) );
-
-		wp_send_json_success(
-			array(
-				'results' => $results,
-				'success' => $success,
-				'total'   => count( $results ),
-			)
-		);
+		wp_send_json_success( $result );
 	}
 
 	private static function verify_post_access( $post_id, $nonce_prefix ) {

@@ -4,11 +4,11 @@ Tags: social media, telegram, publishing, share, messaging
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.5
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Publish WordPress posts to your social channels (Telegram, Eitaa, Soroush, Rubika, Bale, Igap) through the LinkPey service.
+Publish WordPress posts and WooCommerce products to your social channels (Telegram, Eitaa, Soroush, Rubika, Bale, Igap, Shad) through the LinkPey service — automatically on publish.
 
 == Description ==
 
@@ -18,6 +18,8 @@ This plugin is designed for Persian-speaking publishers and supports RTL admin U
 
 = Features =
 
+* Automatic send on publish: choose channels and a message template once per content type (posts, pages, WooCommerce products, any custom post type)
+* WooCommerce: price, sale price, SKU, stock and product gallery in the message
 * Connect WordPress to LinkPey with an API token
 * Test API connection from the settings page
 * Post editor metabox for one-click publishing
@@ -41,6 +43,7 @@ This plugin is designed for Persian-speaking publishers and supports RTL admin U
 * Rubika
 * Bale
 * Igap
+* Shad
 
 == External services ==
 
@@ -116,6 +119,17 @@ You can preview messages on drafts. The post permalink is only included after th
 3. Send results after publishing to multiple channels
 
 == Changelog ==
+
+= 1.2.0 =
+* Automatic send right when a post is published (at the end of the publishing request, after WordPress and WooCommerce saved everything; WP-Cron only as a fallback/retry), configured once in Settings → LinkPey per content type (channels, message template, images). Works for scheduled posts, the mobile app and the REST API too
+* All public post types: WooCommerce products and custom post types (not only "post")
+* Template placeholders: {title} {excerpt} {content} {link} {shortlink} {categories} {tags} {hashtags} {author} {site_name}; WooCommerce: {price} {regular_price} {sale_price} {sku} {stock}
+* WooCommerce product gallery images; Gutenberg images (wp-image-ID) detected
+* Captions are fitted to what LinkPey keeps (1500 for a photo, 1000 for an album) by shortening the text, so the link is never cut
+* Images are sent in the "large" size instead of the original file (smaller, fits plan per-file limits)
+* Posts older than 2 days at publish (imports, back-dated posts) are not sent automatically
+* Editor: channels of the settings are ticked by default; "do not send this post automatically" option; auto-send status
+* Shad platform
 
 = 1.1.5 =
 * Reliable API access on hosts where wp_remote fails: automatic PHP cURL fallback (including fake empty [] responses)

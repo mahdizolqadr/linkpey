@@ -12,7 +12,8 @@ class LinkPey_Metabox {
 	}
 
 	public static function register_metabox() {
-		$post_types = apply_filters( 'linkpey_post_types', array( 'post' ) );
+		// Every public post type (posts, WooCommerce products, custom post types), not just "post".
+		$post_types = apply_filters( 'linkpey_post_types', array_keys( LinkPey_Auto_Publish::available_post_types() ) );
 		foreach ( $post_types as $post_type ) {
 			add_meta_box(
 				'linkpey-social-share',
@@ -47,7 +48,9 @@ class LinkPey_Metabox {
 
 		global $post;
 
-		$post_id = ( $post instanceof WP_Post ) ? (int) $post->ID : 0;
+		$post_id   = ( $post instanceof WP_Post ) ? (int) $post->ID : 0;
+		$post_type = ( $post instanceof WP_Post ) ? $post->post_type : 'post';
+		$rule      = LinkPey_Auto_Publish::get_rule( $post_type );
 		wp_localize_script(
 			'linkpey-admin',
 			'linkpeyAdmin',
@@ -61,8 +64,11 @@ class LinkPey_Metabox {
 					'preview'  => wp_create_nonce( 'linkpey_preview_' . $post_id ),
 					'channels' => wp_create_nonce( 'linkpey_get_channels' ),
 					'send'     => wp_create_nonce( 'linkpey_send_' . $post_id ),
+					'autoSkip' => wp_create_nonce( 'linkpey_auto_' . $post_id ),
 				),
 				'userId'     => get_current_user_id(),
+				// The channels set in the settings for this post type are ticked by default.
+				'ruleChannels' => $rule['channels'],
 				'i18n'       => array(
 					'overLimit'      => __( 'متن بیش از ۴۰۰۰ کاراکتر است.', 'linkpey' ),
 					'sending'        => __( 'در حال ارسال…', 'linkpey' ),
@@ -114,8 +120,10 @@ class LinkPey_Metabox {
 				</p>
 			<?php endif; ?>
 
+			<?php self::render_auto_box( $post ); ?>
+
 			<fieldset class="linkpey-fieldset">
-				<legend><?php esc_html_e( 'محتوای پیام', 'linkpey' ); ?></legend>
+				<legend><?php esc_html_e( 'ارسال دستی — محتوای پیام', 'linkpey' ); ?></legend>
 				<label><input type="checkbox" class="linkpey-option" data-option="include_title" checked /> <?php esc_html_e( 'عنوان', 'linkpey' ); ?></label>
 				<label><input type="checkbox" class="linkpey-option" data-option="include_excerpt" /> <?php esc_html_e( 'خلاصه', 'linkpey' ); ?></label>
 				<label><input type="checkbox" class="linkpey-option" data-option="include_content" /> <?php esc_html_e( 'محتوای کامل', 'linkpey' ); ?></label>
@@ -165,7 +173,8 @@ class LinkPey_Metabox {
 								<?php
 								echo esc_html(
 									sprintf(
-										'%s — %s — %d/%d موفق',
+										'%s%s — %s — %d/%d موفق',
+										( isset( $entry['source'] ) && 'auto' === $entry['source'] ) ? '[خودکار] ' : '',
 										isset( $entry['time'] ) ? $entry['time'] : '',
 										isset( $entry['message'] ) ? wp_trim_words( $entry['message'], 8, '…' ) : '',
 										isset( $entry['success'] ) ? (int) $entry['success'] : 0,
@@ -177,6 +186,41 @@ class LinkPey_Metabox {
 						<?php endforeach; ?>
 					</ul>
 				</div>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	private static function render_auto_box( WP_Post $post ) {
+		$active = LinkPey_Auto_Publish::is_active_for( $post->post_type );
+		$rule   = LinkPey_Auto_Publish::get_rule( $post->post_type );
+		$status = LinkPey_Auto_Publish::status_label( $post->ID );
+		$skip   = (bool) get_post_meta( $post->ID, LinkPey_Auto_Publish::META_SKIP, true );
+		$done   = (bool) get_post_meta( $post->ID, LinkPey_Auto_Publish::META_DONE, true );
+		$url    = admin_url( 'options-general.php?page=linkpey-settings#linkpey-auto' );
+		?>
+		<div class="linkpey-auto-box">
+			<?php wp_nonce_field( 'linkpey_auto_' . $post->ID, 'linkpey_auto_nonce' ); ?>
+			<?php if ( $active ) : ?>
+				<p>
+					<strong><?php esc_html_e( 'ارسال خودکار:', 'linkpey' ); ?></strong>
+					<?php echo esc_html( sprintf( /* translators: %d: channel count */ __( 'روشن — هنگام انتشار به %d کانال ارسال می‌شود.', 'linkpey' ), count( $rule['channels'] ) ) ); ?>
+					<a href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'تنظیمات', 'linkpey' ); ?></a>
+				</p>
+				<?php if ( ! $done && 'publish' !== $post->post_status ) : ?>
+					<label>
+						<input type="checkbox" name="linkpey_auto_skip" value="1" <?php checked( $skip ); ?> />
+						<?php esc_html_e( 'این مطلب خودکار ارسال نشود', 'linkpey' ); ?>
+					</label>
+				<?php endif; ?>
+			<?php else : ?>
+				<p class="linkpey-muted">
+					<?php esc_html_e( 'ارسال خودکار برای این نوع محتوا خاموش است.', 'linkpey' ); ?>
+					<a href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'روشن کردن', 'linkpey' ); ?></a>
+				</p>
+			<?php endif; ?>
+			<?php if ( '' !== $status ) : ?>
+				<p class="linkpey-auto-status"><?php echo esc_html( $status ); ?></p>
 			<?php endif; ?>
 		</div>
 		<?php

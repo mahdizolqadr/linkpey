@@ -298,3 +298,70 @@
 	direction: ltr;
 	text-align: left;
 }
+
+/* Automatic send (settings) */
+.linkpey-auto-card {
+	margin-top: 20px;
+}
+
+.linkpey-rule {
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 10px 14px;
+	margin: 10px 0;
+	background: #fcfcfc;
+}
+
+.linkpey-rule summary {
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.linkpey-rule[open] summary {
+	margin-bottom: 10px;
+}
+
+.linkpey-rule > label {
+	display: block;
+	margin: 8px 0;
+}
+
+.linkpey-rule-enable {
+	font-weight: 600;
+}
+
+.linkpey-rule-channels,
+.linkpey-rule-template {
+	margin: 12px 0;
+}
+
+.linkpey-rule-channels .linkpey-channel-item {
+	display: block;
+	margin: 4px 0;
+}
+
+.linkpey-placeholders code {
+	display: inline-block;
+	margin: 2px;
+	cursor: help;
+}
+
+/* Automatic send (editor metabox) */
+.linkpey-auto-box {
+	border: 1px solid #c3e6cb;
+	background: #f3fbf5;
+	border-radius: 6px;
+	padding: 8px 10px;
+	margin-bottom: 12px;
+}
+
+.linkpey-auto-box p {
+	margin: 4px 0;
+}
+
+.linkpey-auto-status {
+	font-weight: 600;
+}

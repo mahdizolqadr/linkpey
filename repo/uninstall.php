@@ -12,6 +12,8 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 delete_option( 'linkpey_api_base_url' );
 delete_option( 'linkpey_api_token_enc' );
 delete_option( 'linkpey_api_token_prefix' );
+delete_option( 'linkpey_auto_rules' );
+wp_unschedule_hook( 'linkpey_auto_send' );
 
 global $wpdb;
 
@@ -29,3 +31,6 @@ $wpdb->query(
 
 delete_metadata( 'user', 0, 'linkpey_last_selected_channels', '', true );
 delete_metadata( 'post', 0, '_linkpey_send_history', '', true );
+foreach ( array( '_linkpey_auto_skip', '_linkpey_auto_status', '_linkpey_auto_done', '_linkpey_auto_tries', '_linkpey_auto_lock' ) as $linkpey_meta_key ) {
+	delete_metadata( 'post', 0, $linkpey_meta_key, '', true );
+}

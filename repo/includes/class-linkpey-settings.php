@@ -34,6 +34,16 @@ class LinkPey_Settings {
 		);
 
 		register_setting(
+			'linkpey_auto_group',
+			LinkPey_Auto_Publish::OPTION,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( 'LinkPey_Auto_Publish', 'sanitize_rules' ),
+				'default'           => array(),
+			)
+		);
+
+		register_setting(
 			'linkpey_settings_group',
 			'linkpey_api_token_input',
 			array(
@@ -235,6 +245,164 @@ class LinkPey_Settings {
 					</form>
 				<?php endif; ?>
 			</div>
+
+			<?php self::render_auto_section( $has_token ); ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * "Automatic send" settings: per post type (posts, WooCommerce products, custom post types)
+	 * the channels, the text template and the images, set once and used on every publish.
+	 */
+	private static function render_auto_section( $has_token ) {
+		$rules_saved = isset( $_GET['settings-updated'] ) && 'true' === $_GET['settings-updated'] && isset( $_GET['linkpey_tab'] ) && 'auto' === $_GET['linkpey_tab']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$force       = isset( $_GET['linkpey_refresh_channels'] ) && check_admin_referer( 'linkpey_refresh_channels' );
+
+		$channels       = array();
+		$channels_error = '';
+		if ( $has_token ) {
+			$client = new LinkPey_Api_Client();
+			$result = $client->get_channels( $force );
+			if ( is_wp_error( $result ) ) {
+				$channels_error = LinkPey_Api_Client::map_error_message( $result );
+			} else {
+				$channels = $result;
+			}
+		}
+
+		$groups = array();
+		foreach ( $channels as $channel ) {
+			if ( ! is_array( $channel ) || empty( $channel['platform'] ) || ! isset( $channel['entity_id'] ) ) {
+				continue;
+			}
+			$platform = LinkPey_Platform::normalize( $channel['platform'] );
+			if ( ! isset( $groups[ $platform ] ) ) {
+				$groups[ $platform ] = array(
+					'label'    => ! empty( $channel['platform_display_name'] ) ? $channel['platform_display_name'] : $platform,
+					'channels' => array(),
+				);
+			}
+			$groups[ $platform ]['channels'][ $platform . ':' . $channel['entity_id'] ] = $channel;
+		}
+
+		$refresh_url = wp_nonce_url(
+			admin_url( 'options-general.php?page=linkpey-settings&linkpey_refresh_channels=1#linkpey-auto' ),
+			'linkpey_refresh_channels'
+		);
+		$option     = LinkPey_Auto_Publish::OPTION;
+		$post_types = LinkPey_Auto_Publish::available_post_types();
+		?>
+		<div class="linkpey-card linkpey-auto-card" id="linkpey-auto">
+			<h2><?php esc_html_e( 'ارسال خودکار هنگام انتشار', 'linkpey' ); ?></h2>
+			<p class="description">
+				<?php esc_html_e( 'یک بار برای هر نوع محتوا (نوشته، محصول ووکامرس، برگه یا هر نوع محتوای دیگر) کانال‌ها و قالب متن را انتخاب کنید. از این به بعد هر مطلبی که منتشر شود (چه همان لحظه، چه زمان‌بندی‌شده، چه از اپ یا API وردپرس) خودش به همین کانال‌ها ارسال می‌شود. ارسال دستی از داخل ویرایشگر هم مثل قبل در دسترس است.', 'linkpey' ); ?>
+			</p>
+
+			<?php if ( $rules_saved ) : ?>
+				<div class="notice notice-success inline"><p><?php esc_html_e( 'تنظیمات ارسال خودکار ذخیره شد.', 'linkpey' ); ?></p></div>
+			<?php endif; ?>
+
+			<?php if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) : ?>
+				<div class="notice notice-warning inline"><p><?php esc_html_e( 'WP-Cron در این سایت غیرفعال است (DISABLE_WP_CRON). ارسال خودکار همان لحظه‌ی انتشار انجام می‌شود، ولی اگر ارسالی نیمه‌کاره بماند یا شبکه قطع باشد، تلاش دوباره با کران وردپرس است؛ مطمئن شوید کران سرور wp-cron.php را اجرا می‌کند.', 'linkpey' ); ?></p></div>
+			<?php endif; ?>
+
+			<?php if ( ! $has_token ) : ?>
+				<p class="linkpey-notice warning"><?php esc_html_e( 'ابتدا API Token را در بالا وارد و ذخیره کنید تا کانال‌ها نمایش داده شوند.', 'linkpey' ); ?></p>
+			<?php elseif ( '' !== $channels_error ) : ?>
+				<p class="linkpey-notice warning"><?php echo esc_html( sprintf( /* translators: %s: error */ __( 'لیست کانال‌ها دریافت نشد: %s', 'linkpey' ), $channels_error ) ); ?></p>
+			<?php elseif ( empty( $groups ) ) : ?>
+				<p class="linkpey-notice warning"><?php esc_html_e( 'هیچ کانالی برای API فعال نیست. در پنل لینک‌پی، بخش توسعه فنی، کانال‌ها را برای API فعال کنید.', 'linkpey' ); ?></p>
+			<?php endif; ?>
+
+			<p><a class="button button-small" href="<?php echo esc_url( $refresh_url ); ?>"><?php esc_html_e( 'بروزرسانی لیست کانال‌ها', 'linkpey' ); ?></a></p>
+
+			<form method="post" action="options.php">
+				<?php settings_fields( 'linkpey_auto_group' ); ?>
+				<input type="hidden" name="_wp_http_referer" value="<?php echo esc_attr( admin_url( 'options-general.php?page=linkpey-settings&linkpey_tab=auto#linkpey-auto' ) ); ?>" />
+
+				<?php foreach ( $post_types as $post_type => $type_object ) : ?>
+					<?php
+					$rule   = LinkPey_Auto_Publish::get_rule( $post_type );
+					$name   = $option . '[' . $post_type . ']';
+					$is_wc  = 'product' === $post_type;
+					$label  = $type_object->labels->name . ( $is_wc ? ' (ووکامرس)' : '' );
+					$known  = array();
+					?>
+					<details class="linkpey-rule" <?php echo $rule['enabled'] ? 'open' : ''; ?>>
+						<summary>
+							<strong><?php echo esc_html( $label ); ?></strong>
+							<code class="ltr"><?php echo esc_html( $post_type ); ?></code>
+							<?php if ( $rule['enabled'] && ! empty( $rule['channels'] ) ) : ?>
+								<span class="linkpey-badge is-connected"><?php echo esc_html( sprintf( /* translators: %d: channel count */ __( 'فعال — %d کانال', 'linkpey' ), count( $rule['channels'] ) ) ); ?></span>
+							<?php elseif ( $rule['enabled'] ) : ?>
+								<span class="linkpey-badge is-disconnected"><?php esc_html_e( 'فعال ولی کانالی انتخاب نشده', 'linkpey' ); ?></span>
+							<?php endif; ?>
+						</summary>
+
+						<label class="linkpey-rule-enable">
+							<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[enabled]" value="1" <?php checked( $rule['enabled'] ); ?> />
+							<?php echo esc_html( sprintf( /* translators: %s: post type name */ __( 'هر %s که منتشر شد خودکار ارسال شود', 'linkpey' ), $type_object->labels->singular_name ) ); ?>
+						</label>
+
+						<div class="linkpey-rule-channels">
+							<strong><?php esc_html_e( 'کانال‌ها', 'linkpey' ); ?></strong>
+							<?php foreach ( $groups as $platform => $group ) : ?>
+								<div class="linkpey-platform-group">
+									<div class="linkpey-platform-header"><strong><?php echo esc_html( $group['label'] ); ?></strong></div>
+									<div class="linkpey-platform-channels">
+										<?php foreach ( $group['channels'] as $key => $channel ) : ?>
+											<?php $known[ $key ] = true; ?>
+											<label class="linkpey-channel-item">
+												<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[channels][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $rule['channels'], true ) ); ?> />
+												<?php echo esc_html( ! empty( $channel['title'] ) ? $channel['title'] : $channel['entity_id'] ); ?>
+												<?php if ( ! empty( $channel['username'] ) ) : ?>
+													<small class="ltr">@<?php echo esc_html( $channel['username'] ); ?></small>
+												<?php endif; ?>
+											</label>
+										<?php endforeach; ?>
+									</div>
+								</div>
+							<?php endforeach; ?>
+							<?php foreach ( $rule['channels'] as $key ) : ?>
+								<?php if ( empty( $known[ $key ] ) ) : ?>
+									<?php // A saved channel that is not in the list right now (API error, disabled for API): keep it, but show it. ?>
+									<label class="linkpey-channel-item linkpey-muted">
+										<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[channels][]" value="<?php echo esc_attr( $key ); ?>" checked />
+										<span class="ltr"><?php echo esc_html( $key ); ?></span>
+										<small><?php esc_html_e( '(در لیست فعلی API نیست)', 'linkpey' ); ?></small>
+									</label>
+								<?php endif; ?>
+							<?php endforeach; ?>
+						</div>
+
+						<div class="linkpey-rule-template">
+							<label for="linkpey-tpl-<?php echo esc_attr( $post_type ); ?>"><strong><?php esc_html_e( 'قالب متن پیام', 'linkpey' ); ?></strong></label>
+							<textarea id="linkpey-tpl-<?php echo esc_attr( $post_type ); ?>" name="<?php echo esc_attr( $name ); ?>[template]" rows="7" class="large-text"><?php echo esc_textarea( $rule['template'] ); ?></textarea>
+							<p class="description">
+								<?php esc_html_e( 'خطی که همه‌ی متغیرهایش خالی باشد (مثلاً قیمت برای محصول بدون قیمت) حذف می‌شود. اگر متن از سقف مجاز طولانی‌تر شود، متن کامل/خلاصه کوتاه می‌شود و لینک حفظ می‌شود.', 'linkpey' ); ?>
+							</p>
+							<p class="linkpey-placeholders">
+								<?php foreach ( LinkPey_Message_Builder::placeholders( $is_wc ? 'product' : 'post' ) as $tag => $desc ) : ?>
+									<code class="ltr" title="<?php echo esc_attr( $desc ); ?>"><?php echo esc_html( $tag ); ?></code>
+								<?php endforeach; ?>
+							</p>
+						</div>
+
+						<label>
+							<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[images]" value="1" <?php checked( $rule['images'] ); ?> />
+							<?php echo $is_wc ? esc_html__( 'ارسال تصویر محصول و گالری آن', 'linkpey' ) : esc_html__( 'ارسال تصویر شاخص و تصاویر مطلب', 'linkpey' ); ?>
+						</label>
+						<label class="linkpey-rule-max">
+							<?php esc_html_e( 'حداکثر تعداد تصویر:', 'linkpey' ); ?>
+							<input type="number" min="1" max="<?php echo esc_attr( LINKPEY_MAX_ALBUM_ITEMS ); ?>" name="<?php echo esc_attr( $name ); ?>[max_images]" value="<?php echo esc_attr( max( 1, $rule['max_images'] ) ); ?>" class="small-text" />
+							<span class="description"><?php esc_html_e( '(۱ = فقط تصویر شاخص؛ بیشتر از ۱ = آلبوم با کپشن کوتاه‌تر)', 'linkpey' ); ?></span>
+						</label>
+					</details>
+				<?php endforeach; ?>
+
+				<?php submit_button( __( 'ذخیره تنظیمات ارسال خودکار', 'linkpey' ) ); ?>
+			</form>
 		</div>
 		<?php
 	}
